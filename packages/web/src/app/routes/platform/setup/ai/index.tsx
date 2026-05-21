@@ -4,9 +4,11 @@ import {
   PlatformRole,
 } from '@activepieces/shared';
 import { t } from 'i18next';
-import { MessageSquare } from 'lucide-react';
+import { ArrowLeftRight, MessageSquare } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 import { CenteredPage } from '@/app/components/centered-page';
+import { Button } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
@@ -30,10 +32,14 @@ const ACTIVEPIECES_LOGO_URL =
   'https://cdn.activepieces.com/pieces/activepieces.png';
 
 export default function AIProvidersPage() {
+  const navigate = useNavigate();
   const { data: providers, refetch } = aiProviderQueries.useAiProviders();
   const { data: currentUser } = userHooks.useCurrentUser();
-  const { platform } = platformHooks.useCurrentPlatform();
-  const allowWrite = platform.plan.aiProvidersEnabled;
+  const {
+    platform: {
+      plan: { aiProvidersEnabled },
+    },
+  } = platformHooks.useCurrentPlatform();
 
   const { mutateAsync: deleteProvider } =
     aiProviderMutations.useDeleteAiProvider({
@@ -60,7 +66,7 @@ export default function AIProvidersPage() {
       <CenteredPage
         title={t('AI Providers')}
         description={
-          allowWrite
+          aiProvidersEnabled
             ? t(
                 'Set provider credentials that will be used by universal AI pieces, i.e Text AI.',
               )
@@ -68,8 +74,20 @@ export default function AIProvidersPage() {
                 'Available AI providers that will be used by universal AI pieces, i.e Text AI.',
               )
         }
+        actions={
+          aiProvidersEnabled && providers && providers?.length > 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate('/platform/setup/ai/model-migrations')}
+            >
+              <ArrowLeftRight className="w-4 h-4 mr-2" />
+              {t('Migrations')}
+            </Button>
+          ) : undefined
+        }
       >
-        {allowWrite && configuredProviders.length > 0 && (
+        {aiProvidersEnabled && configuredProviders.length > 0 && (
           <ChatProviderSelector
             providers={configuredProviders}
             providerInfos={SUPPORTED_AI_PROVIDERS}
@@ -93,7 +111,7 @@ export default function AIProvidersPage() {
                 providerConfig={config}
                 onDelete={(id) => deleteProvider(id)}
                 onSave={() => refetch()}
-                allowWrite={allowWrite}
+                allowWrite={aiProvidersEnabled}
               />
             );
           })}

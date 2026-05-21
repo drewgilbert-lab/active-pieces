@@ -1,17 +1,8 @@
 import { z } from 'zod'
 import { BaseModelSchema } from '../../core/common/base-model'
+import { AIProviderName } from './ai-provider-name'
 
-export enum AIProviderName {
-    OPENAI = 'openai',
-    OPENROUTER = 'openrouter',
-    ANTHROPIC = 'anthropic',
-    AZURE = 'azure',
-    GOOGLE = 'google',
-    ACTIVEPIECES = 'activepieces',
-    CLOUDFLARE_GATEWAY = 'cloudflare-gateway',
-    CUSTOM = 'custom',
-    BEDROCK = 'bedrock',
-}
+export { AIProviderName }
 
 
 export enum AIProviderModelType {
@@ -377,6 +368,8 @@ function getMaxContextTokens({ provider }: { provider: AIProviderName | undefine
     if (!provider) return DEFAULT_MAX_CONTEXT_TOKENS
     return PROVIDER_MAX_CONTEXT_TOKENS[provider] ?? DEFAULT_MAX_CONTEXT_TOKENS
 }
+
+export * from './piece-version-support'
 
 export const ACTIVEPIECES_CHAT_TIERS = [
     { id: 'fast', label: 'Fast', modelId: 'anthropic/claude-opus-4.7', thinkingBudget: 5_000 },

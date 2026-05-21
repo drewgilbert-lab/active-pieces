@@ -362,6 +362,7 @@ import { AddDefaultToAiProvidersEnabled1776000000000 } from './migration/postgre
 import { AddChatTables1776200000000 } from './migration/postgres/1776200000000-AddChatTables'
 import { DropWaitpointTimeoutSeconds1776342514732 } from './migration/postgres/1776342514732-DropWaitpointTimeoutSeconds'
 import { AddMcpServerTokenIndex1776400000000 } from './migration/postgres/1776400000000-AddMcpServerTokenIndex'
+import { AddFlowMigrationTable1777000000000 } from './migration/postgres/1777000000000-AddFlowMigrationTable'
 import { AddRunStatusCoverIndex1777370308000 } from './migration/postgres/1777370308000-AddRunStatusCoverIndex'
 import { AddLastLoggedInPlatformIdToUserIdentity1777491000474 } from './migration/postgres/1777491000474-AddLastLoggedInPlatformIdToUserIdentity'
 import { DropChatTokenColumns1782000000000 } from './migration/postgres/1782000000000-DropChatTokenColumns'
@@ -745,14 +746,15 @@ export const getMigrations = (): (new () => Migration)[] => {
         AddKnowledgeBaseChunkTable1773627989515,
         AddMcpOAuthTables1774500000000,
         AddCanaryToPlatformPlan1774600000000,
-        AddWaitpointTable1775747638323,
         MergeCanaryAndDedicatedWorkersIntoWorkerGroupId1775656136000,
         AddAiProvidersEnabledToPlatformPlan1775728983000,
+        AddWaitpointTable1775747638323,
         AddConcurrencyPoolTable1775800000000,
         AddDefaultToAiProvidersEnabled1776000000000,
         DropWaitpointTimeoutSeconds1776342514732,
         AddChatTables1776200000000,
         AddMcpServerTokenIndex1776400000000,
+        AddFlowMigrationTable1777000000000,
         AddRunStatusCoverIndex1777370308000,
         AddLastLoggedInPlatformIdToUserIdentity1777491000474,
         DropChatTokenColumns1782000000000,
