@@ -111,3 +111,18 @@ export const AddPieceRequestBody = z.union([
 
 export type AddPieceRequestBody = z.infer<typeof AddPieceRequestBody>
 
+export const ExecuteActionRequest = z.object({
+    projectId: z.string(),
+    pieceVersion: VersionType.optional(),
+    input: z.record(z.string(), z.unknown()),
+    stepNameToTest: z.string().optional(),
+})
+
+export type ExecuteActionRequest = z.infer<typeof ExecuteActionRequest>
+
+export const ExecuteActionRequestParams = z.object({
+    name: z.string(),
+    actionName: z.string(),
+})
+
+export type ExecuteActionRequestParams = z.infer<typeof ExecuteActionRequestParams>
