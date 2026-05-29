@@ -8,7 +8,7 @@ import { discordAuth } from '../auth';
 import { discordCommon } from '../common';
 import { Member } from '../common/models';
 
-export const discordFindGuildMemberByUsername = createAction({
+export const discordListGuildMembers = createAction({
   auth: discordAuth,
   name: 'list_guild_members',
   description: 'List Guild Members',
@@ -26,6 +26,9 @@ export const discordFindGuildMemberByUsername = createAction({
     const request: HttpRequest<any> = {
       method: HttpMethod.GET,
       url: `https://discord.com/api/v9/guilds/${configValue.propsValue.guild_id}/members`,
+      queryParams: {
+        limit: '1000',
+      },
       headers: {
         authorization: `Bot ${configValue.auth.secret_text}`,
         'Content-Type': 'application/json',
@@ -55,5 +58,45 @@ export const discordFindGuildMemberByUsername = createAction({
     );
 
     return options;
+  },
+});
+
+export const discordFindGuildMemberByUsername = createAction({
+  auth: discordAuth,
+  name: 'find_guild_member',
+  description: 'Find a Guild Member by username',
+  displayName: 'Find Guild Member',
+  props: {
+    guild_id: discordCommon.guilds,
+    username: Property.ShortText({
+      displayName: 'Username',
+      description: 'The username to search for',
+      required: true,
+    }),
+  },
+
+  async run(configValue) {
+    const request: HttpRequest<any> = {
+      method: HttpMethod.GET,
+      url: `https://discord.com/api/v9/guilds/${configValue.propsValue.guild_id}/members/search`,
+      queryParams: {
+        query: configValue.propsValue.username,
+        limit: '10',
+      },
+      headers: {
+        authorization: `Bot ${configValue.auth.secret_text}`,
+        'Content-Type': 'application/json',
+      },
+    };
+
+    const res = await httpClient.sendRequest<Member[]>(request);
+
+    const member = res.body.find(
+      (m) =>
+        m.user.username.toLowerCase() ===
+        configValue.propsValue.username.toLowerCase()
+    );
+
+    return member || null;
   },
 });
