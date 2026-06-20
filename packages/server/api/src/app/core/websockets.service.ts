@@ -1,4 +1,4 @@
-import { ActivepiecesError, ErrorCode, isNil, Principal, PrincipalForType, PrincipalType, WebsocketServerEvent } from '@activepieces/shared'
+import { ActivepiecesError, ErrorCode, isNil, Permission, Principal, PrincipalForType, PrincipalType, ProjectRole, WebsocketServerEvent } from '@activepieces/shared'
 import { FastifyBaseLogger } from 'fastify'
 import { Socket } from 'socket.io'
 import { accessTokenManager } from '../authentication/lib/access-token-manager'
@@ -16,6 +16,8 @@ const listener = {
     [PrincipalType.WORKER]: {} as ListenerMap<PrincipalType.WORKER>,
 }
 
+const eventPermissions: Partial<Record<WebsocketServerEvent, Permission>> = {}
+
 export const websocketService = {
     to: (workerId: string) => app!.io.to(workerId),
     async init(socket: Socket, log: FastifyBaseLogger): Promise<void> {
@@ -27,9 +29,10 @@ export const websocketService = {
 
         const castedType = type as keyof typeof listener
         const projectId = socket.handshake.auth.projectId
+        let projectRole: ProjectRole | undefined
         switch (type) {
             case PrincipalType.USER: {
-                await validateProjectId({ userId: principal.id, projectId, log })
+                projectRole = await validateProjectId({ userId: principal.id, projectId, log })
                 log.info({
                     message: 'User connected',
                     user: { id: principal.id },
@@ -58,7 +61,17 @@ export const websocketService = {
             }
         }
         for (const [event, handler] of Object.entries(listener[castedType])) {
-            socket.on(event, async (data, callback) => rejectedPromiseHandler(handler(socket)(data, principal, projectId, callback), log))
+            socket.on(event, async (data, callback) => {
+                // Permissions are a project-role concept, so they only apply to USER principals.
+                const requiredPermission = castedType === PrincipalType.USER
+                    ? eventPermissions[event as WebsocketServerEvent]
+                    : undefined
+                if (!isNil(requiredPermission) && !hasPermission(projectRole, requiredPermission)) {
+                    log.warn({ event, userId: principal.id, projectId, requiredPermission }, 'Websocket event blocked: missing permission')
+                    return
+                }
+                return rejectedPromiseHandler(handler(socket)(data, principal, projectId, callback), log)
+            })
         }
         for (const handler of Object.values(listener[castedType][WebsocketServerEvent.CONNECT] ?? {})) {
             handler(socket)
@@ -74,11 +87,14 @@ export const websocketService = {
     async verifyPrincipal(socket: Socket): Promise<Principal> {
         return accessTokenManager(app!.log).verifyPrincipal(socket.handshake.auth.token)
     },
-    addListener<T, PR extends PrincipalType.WORKER | PrincipalType.USER>(principalType: PR, event: WebsocketServerEvent, handler: WebsocketListener<T, PR>): void {
+    addListener<T, PR extends PrincipalType.WORKER | PrincipalType.USER>(principalType: PR, event: WebsocketServerEvent, handler: WebsocketListener<T, PR>, permission?: Permission): void {
         switch (principalType) {
             case PrincipalType.USER: {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 listener[PrincipalType.USER][event] = handler as unknown as WebsocketListener<any, PrincipalType.USER>
+                if (!isNil(permission)) {
+                    eventPermissions[event] = permission
+                }
                 break
             }
             case PrincipalType.WORKER: {
@@ -93,7 +109,7 @@ export const websocketService = {
     },
 }
 
-const validateProjectId = async ({ userId, projectId, log }: ValidateProjectIdArgs): Promise<void> => {
+const validateProjectId = async ({ userId, projectId, log }: ValidateProjectIdArgs): Promise<ProjectRole> => {
     if (isNil(projectId)) {
         throw new ActivepiecesError({
             code: ErrorCode.AUTHENTICATION,
@@ -115,6 +131,11 @@ const validateProjectId = async ({ userId, projectId, log }: ValidateProjectIdAr
             },
         })
     }
+    return role
+}
+
+function hasPermission(role: ProjectRole | undefined, permission: Permission): boolean {
+    return !isNil(role) && (role.permissions ?? []).includes(permission)
 }
 
 type ValidateProjectIdArgs = {
