@@ -7,6 +7,7 @@ Workers are separate Node processes that poll the app for jobs and execute flows
 - `packages/server/api/src/app/workers/machine/machine-controller.ts` — Socket.IO listeners (`FETCH_WORKER_SETTINGS`, `DISCONNECT`); registers the RPC server per connection
 - `packages/server/api/src/app/workers/machine/machine-service.ts` — `onConnection` / `onDisconnect`, `buildSettingsResponse` (emits `APP_VERSION`), worker listing
 - `packages/server/api/src/app/workers/rpc/worker-rpc-service.ts` — `createHandlers()`: `poll` (with version gate), `completeJob`, `extendLock`, progress/log RPCs
+- `packages/server/api/src/app/workers/engine-controller.ts` — ENGINE-principal HTTP endpoints (`/run-progress`, `/run-logs`, `/flow-response`, `/step-progress`) that receive execution telemetry directly from the engine, mirroring the handlers in `worker-rpc-service.ts`
 - `packages/server/worker/src/lib/worker.ts` — worker lifecycle (`worker.start/stop`), `pollAndExecute` loop (with version gate), `getWorkerProps`; holds the selected `Runtime` and drives the per-job lifecycle through it
 - `packages/server/worker/src/lib/runtime/` — the pluggable Runtime seam: `types.ts` (the `Runtime` / `RuntimeExecution` contract + `CodeArtifact`), `runtime-factory.ts` (picks the impl from `AP_RUNTIME`), `local-pool/` (original sandbox model + the on-disk `cache/`), `serverless/` (GCP Cloud Function stub)
 - `packages/server/worker/src/lib/config/configs.ts` — worker env vars incl. `AP_RUNTIME` (`WorkerSystemProp.RUNTIME`, default `LOCAL_POOL`)
