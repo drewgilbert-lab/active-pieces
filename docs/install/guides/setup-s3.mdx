@@ -25,3 +25,9 @@ It's recommended to start with the database and switch to S3 if needed. After sw
 <Tip>
 **Friendly Tip #1**: If the S3 bucket supports signed URLs but needs to be accessible over a public network, you can set `AP_S3_USE_SIGNED_URLS` to `true` to route traffic directly to S3 and reduce heavy traffic on your API server.
 </Tip>
+
+## Piece Bundles
+
+When S3 is configured, the piece sync uploads piece bundles to the `pieces/` prefix of the bucket. Workers install registry pieces from there instead of npm: a worker asks the API for the bundle, the API returns a **freshly generated presigned URL**, and the worker downloads directly from S3. If S3 is not configured or a bundle is missing, the worker falls back to downloading the piece from npm.
+
+The bucket stays **fully private** — no public access or bucket policy is required. Presigned URLs are generated per request and short-lived, so nothing is stored or exposed.

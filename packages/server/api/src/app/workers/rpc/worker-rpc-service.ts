@@ -12,6 +12,7 @@ import { flowService } from '../../flows/flow/flow.service'
 import { engineRunCallbackService } from '../../flows/flow-run/engine-run-callback-service'
 import { flowRunService } from '../../flows/flow-run/flow-run-service'
 import { flowVersionService } from '../../flows/flow-version/flow-version.service'
+import { domainHelper } from '../../helper/domain-helper'
 import { rejectedPromiseHandler } from '../../helper/promise-handler'
 import { system } from '../../helper/system/system'
 import { AppSystemProp } from '../../helper/system/system-props'
@@ -168,6 +169,14 @@ export function createHandlers(log: FastifyBaseLogger, workerGroupId?: string): 
                 type: FileType.PACKAGE_ARCHIVE,
             })
             return data
+        },
+
+        async getPieceBundleUrl(input) {
+            if (isNil(system.get(AppSystemProp.S3_BUCKET))) {
+                return null
+            }
+            const base = await domainHelper.getApiUrlForWorker({ path: 'v1/pieces/bundle' })
+            return `${base}?name=${encodeURIComponent(input.pieceName)}&version=${encodeURIComponent(input.pieceVersion)}`
         },
 
         async getFlowBundle(input) {

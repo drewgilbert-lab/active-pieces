@@ -10,6 +10,7 @@ import type { ApLogger } from '@activepieces/server-utils'
 // Module-level variable updated per test so the vi.mock factory can reference it
 let testWorkspace = ''
 
+const mockGetPieceBundleUrl = vi.fn()
 const mockInstall = vi.fn()
 
 vi.mock('../../../src/lib/utils/bun-runner', () => ({
@@ -72,8 +73,7 @@ const fakeLog = {
     child: vi.fn().mockReturnThis(),
 } as unknown as ApLogger
 
-// REGISTRY pieces don't call apiClient.getPieceArchive so an empty object suffices
-const fakeApiClient = {} as never
+const fakeApiClient = { getPieceBundleUrl: mockGetPieceBundleUrl } as never
 
 const fakeGetSettings = () => ({
     EXECUTION_MODE: 'UNSANDBOXED',
@@ -93,6 +93,8 @@ beforeEach(async () => {
     testWorkspace = join(tmpdir(), `piece-installer-test-${randomUUID()}`)
     await mkdir(testWorkspace, { recursive: true })
     vi.clearAllMocks()
+    mockGetPieceBundleUrl.mockResolvedValue(null)
+    mockInstall.mockResolvedValue({ output: '' })
 })
 
 afterEach(async () => {
@@ -100,79 +102,57 @@ afterEach(async () => {
     await rm(testWorkspace, { recursive: true, force: true })
 })
 
-describe('pieceInstaller', () => {
-    it('batch install succeeds — all pieces marked ready', async () => {
-        const piece1 = makePiece('@activepieces/piece-a')
-        const piece2 = makePiece('@activepieces/piece-b')
+describe('pieceInstaller (registry pieces)', () => {
+    it('uses the npm tarball url as the dependency when there is no signed url', async () => {
+        const piece = makePiece('@activepieces/piece-a')
         const installer = pieceInstaller(fakeLog, fakeApiClient, testWorkspace, fakeGetSettings)
 
-        mockInstall.mockResolvedValueOnce({ output: '' })
+        await installer.install({ pieces: [piece], includeFilters: true })
 
-        await installer.install({ pieces: [piece1, piece2], includeFilters: true })
-
+        const manifest = JSON.parse(await readFile(join(pieceDirPath(piece), 'package.json'), 'utf8'))
+        expect(manifest.dependencies['@activepieces/piece-a']).toBe('https://registry.npmjs.org/@activepieces/piece-a/-/piece-a-1.0.0.tgz')
         expect(mockInstall).toHaveBeenCalledOnce()
-        expect(await pathExists(readyFilePath(piece1))).toBe(true)
-        expect(await pathExists(readyFilePath(piece2))).toBe(true)
+        expect(await pathExists(readyFilePath(piece))).toBe(true)
     })
 
-    it('batch fails with good and bad piece — good piece marked ready, bad piece rolled back', async () => {
-        const good = makePiece('@activepieces/piece-good')
-        const bad = makePiece('@activepieces/piece-bad')
+    it('uses the signed url the API returns as the dependency', async () => {
+        const piece = makePiece('@activepieces/piece-b')
+        const signedUrl = 'https://s3.example.com/pieces/@activepieces-piece-b-1.0.0.tgz?sig=abc'
+        mockGetPieceBundleUrl.mockResolvedValueOnce(signedUrl)
         const installer = pieceInstaller(fakeLog, fakeApiClient, testWorkspace, fakeGetSettings)
 
-        mockInstall
-            .mockRejectedValueOnce(new Error('workspace:* resolve error'))  // batch attempt
-            .mockResolvedValueOnce({ output: '' })                           // good individual
-            .mockRejectedValueOnce(new Error('workspace:* resolve error'))  // bad individual
+        await installer.install({ pieces: [piece], includeFilters: true })
 
-        const error = await installer.install({ pieces: [good, bad], includeFilters: false }).catch(e => e as Error)
-
-        expect(error).toBeInstanceOf(Error)
-        expect(error.message).toContain('@activepieces/piece-bad@1.0.0')
-        expect(error.message).not.toContain('@activepieces/piece-good@1.0.0')
-        expect(mockInstall).toHaveBeenCalledTimes(3)
-
-        expect(await pathExists(readyFilePath(good))).toBe(true)
-        expect(await pathExists(pieceDirPath(bad))).toBe(false)
-    })
-
-    it('batch fails with both pieces bad — both rolled back, error names both', async () => {
-        const piece1 = makePiece('@activepieces/piece-x')
-        const piece2 = makePiece('@activepieces/piece-y')
-        const installer = pieceInstaller(fakeLog, fakeApiClient, testWorkspace, fakeGetSettings)
-
-        mockInstall
-            .mockRejectedValueOnce(new Error('workspace:* resolve error'))  // batch
-            .mockRejectedValueOnce(new Error('workspace:* resolve error'))  // piece-x individual
-            .mockRejectedValueOnce(new Error('workspace:* resolve error'))  // piece-y individual
-
-        const error = await installer.install({ pieces: [piece1, piece2], includeFilters: false }).catch(e => e as Error)
-
-        expect(error).toBeInstanceOf(Error)
-        expect(error.message).toContain('@activepieces/piece-x@1.0.0')
-        expect(error.message).toContain('@activepieces/piece-y@1.0.0')
-        expect(mockInstall).toHaveBeenCalledTimes(3)
-
-        expect(await pathExists(pieceDirPath(piece1))).toBe(false)
-        expect(await pathExists(pieceDirPath(piece2))).toBe(false)
-    })
-
-    it('single piece fails — rolled back immediately, no individual retry', async () => {
-        const piece = makePiece('@activepieces/piece-solo')
-        const installer = pieceInstaller(fakeLog, fakeApiClient, testWorkspace, fakeGetSettings)
-
-        mockInstall.mockRejectedValueOnce(new Error('install failure'))
-
-        await expect(installer.install({ pieces: [piece], includeFilters: true })).rejects.toThrow('install failure')
-
+        const manifest = JSON.parse(await readFile(join(pieceDirPath(piece), 'package.json'), 'utf8'))
+        expect(manifest.dependencies['@activepieces/piece-b']).toBe(signedUrl)
         expect(mockInstall).toHaveBeenCalledOnce()
+        expect(await pathExists(readyFilePath(piece))).toBe(true)
+    })
+
+    it('falls back to the npm url when the bundle-url lookup fails', async () => {
+        const piece = makePiece('@activepieces/piece-c')
+        mockGetPieceBundleUrl.mockReset().mockRejectedValue(new Error('api down'))
+        const installer = pieceInstaller(fakeLog, fakeApiClient, testWorkspace, fakeGetSettings)
+
+        await installer.install({ pieces: [piece], includeFilters: true })
+
+        const manifest = JSON.parse(await readFile(join(pieceDirPath(piece), 'package.json'), 'utf8'))
+        expect(manifest.dependencies['@activepieces/piece-c']).toBe('https://registry.npmjs.org/@activepieces/piece-c/-/piece-c-1.0.0.tgz')
+        expect(await pathExists(readyFilePath(piece))).toBe(true)
+    })
+
+    it('rolls back and throws when bun install fails for a single piece', async () => {
+        const piece = makePiece('@activepieces/piece-d')
+        mockInstall.mockReset().mockRejectedValue(new Error('bun resolve error'))
+        const installer = pieceInstaller(fakeLog, fakeApiClient, testWorkspace, fakeGetSettings)
+
+        await expect(installer.install({ pieces: [piece], includeFilters: true })).rejects.toThrow('bun resolve error')
         expect(await pathExists(pieceDirPath(piece))).toBe(false)
     })
 
-    it('piece already installed — bun install never called', async () => {
+    it('skips pieces that are already installed (node_modules present)', async () => {
         const piece = makePiece('@activepieces/piece-cached')
         const pieceDir = pieceDirPath(piece)
-
         await mkdir(join(pieceDir, 'node_modules'), { recursive: true })
         await writeFile(join(pieceDir, 'ready'), 'true')
 

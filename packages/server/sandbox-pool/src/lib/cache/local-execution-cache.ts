@@ -1,11 +1,16 @@
+import { PathLike } from 'node:fs'
+import { copyFile, rename } from 'node:fs/promises'
+import path, { dirname, join } from 'node:path'
 import { tryCatch, unique } from '@activepieces/core-utils'
 import { type ApLogger, fileSystemUtils, wideEvent } from '@activepieces/server-utils'
-import { PiecePackage, WorkerToApiContract } from '@activepieces/shared'
+import { ApEnvironment, PiecePackage, WorkerToApiContract } from '@activepieces/shared'
+import { nanoid } from 'nanoid'
 import { CodeArtifact, SandboxPoolSettings } from '../types'
 import { cacheUtils } from './cache-paths'
-import { engineInstaller } from './engine/engine-installer'
 import { codeBuilder } from './flow/code/code-builder'
 import { pieceInstaller } from './pieces/piece-installer'
+
+const engineSourcePath = 'dist/packages/engine/main.js'
 
 export const localExecutionCache = (log: ApLogger, apiClient: WorkerToApiContract, basePath: string, getSettings: () => SandboxPoolSettings) => ({
     async provision({
@@ -39,10 +44,14 @@ export const localExecutionCache = (log: ApLogger, apiClient: WorkerToApiContrac
                 await wideEvent.timed({
                     name: 'installEngine',
                     fn: async () => {
-                        const { cacheHit } = await engineInstaller(log, getSettings).install({
-                            path: commonPath,
-                        })
-                        log.info({ path: commonPath, cacheHit }, 'Installed engine in sandbox')
+                        const engineDestPath = path.resolve(commonPath, 'main.js')
+                        const existingEngineFile = await fileSystemUtils.fileExists(engineDestPath)
+                        const isDev = getSettings().ENVIRONMENT === ApEnvironment.DEVELOPMENT
+                        if (existingEngineFile && !isDev) return
+
+                        await atomicCopy(engineSourcePath, `${commonPath}/main.js`)
+                        await atomicCopy(`${engineSourcePath}.map`, path.resolve(commonPath, 'main.js.map'))
+                        log.info({ path: commonPath }, 'Installed engine in sandbox')
                     },
                 })
 
@@ -68,6 +77,14 @@ export const localExecutionCache = (log: ApLogger, apiClient: WorkerToApiContrac
         })
     },
 })
+
+async function atomicCopy(src: PathLike, dest: PathLike): Promise<void> {
+    const destDir = dirname(dest.toString())
+    const tempPath = join(destDir, `main.temp.${nanoid()}.js`)
+    await fileSystemUtils.threadSafeMkdir(destDir)
+    await copyFile(src, tempPath)
+    await rename(tempPath, dest)
+}
 
 type ProvisionParams = {
     pieces: PiecePackage[]
