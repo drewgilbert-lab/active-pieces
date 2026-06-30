@@ -65,6 +65,7 @@ const SANDBOX_INFO_REFRESH_MS = 15_000
 export const worker = {
     async start({ apiUrl, socketUrl, workerToken, withHealthServer = false }: WorkerStartParams): Promise<void> {
         const workerGroupId = system.get(WorkerSystemProp.WORKER_GROUP_ID)
+        assertValidWorkerGroupPrefix(workerGroupId)
         socket = io(socketUrl.url, {
             auth: { token: workerToken, workerId, workerGroupId },
             path: socketUrl.path,
@@ -342,6 +343,17 @@ async function executeJob(apiClient: WorkerToApiContract, job: ConsumeJobRequest
             }
         },
     })
+}
+
+function assertValidWorkerGroupPrefix(value: string | undefined): void {
+    if (isNil(value)) {
+        return
+    }
+    const validPrefixes = ['pl_', 'pr_']
+    const valid = validPrefixes.some((prefix) => value.startsWith(prefix) && value.length > prefix.length)
+    if (!valid) {
+        throw new Error(`AP_WORKER_GROUP_ID must start with "pl_" (platform) or "pr_" (project) followed by an id, e.g. "pl_canary" or "pr_1cpu_machine". Got: "${value}"`)
+    }
 }
 
 export function ensurePublicApiUrl(publicUrl: string): string {
