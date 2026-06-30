@@ -54,6 +54,8 @@ export const platformService = (log: FastifyBaseLogger) => ({
             favIconUrl: favIconUrl ?? defaultTheme.logos.favIconUrl,
             emailAuthEnabled: true,
             filteredPieceNames: [],
+            filteredActionNames: {},
+            filteredTriggerNames: {},
             enforceAllowedAuthDomains: false,
             allowedAuthDomains: [],
             filteredPieceBehavior: FilteredPieceBehavior.BLOCKED,
@@ -170,6 +172,8 @@ export const platformService = (log: FastifyBaseLogger) => ({
             ...spreadIfDefined('ssoDomainVerification', params.ssoDomainVerification),
             ...spreadIfDefined('pinnedPieces', params.pinnedPieces),
             ...spreadIfNotUndefined('pieceSelectorConfig', params.pieceSelectorConfig),
+            ...spreadIfDefined('filteredActionNames', params.filteredActionNames),
+            ...spreadIfDefined('filteredTriggerNames', params.filteredTriggerNames),
         }
         if (!isNil(params.plan)) {
             await platformPlanService(log).update({

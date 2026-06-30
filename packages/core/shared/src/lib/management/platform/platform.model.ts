@@ -186,6 +186,8 @@ export const Platform = z.object({
     emailAuthEnabled: z.boolean(),
     pinnedPieces: z.array(z.string()),
     pieceSelectorConfig: Nullable(PieceSelectorConfig),
+    filteredActionNames: z.record(z.string(), z.array(z.string())),
+    filteredTriggerNames: z.record(z.string(), z.array(z.string())),
 })
 export type Platform = z.infer<typeof Platform>
 export type PlatformWithoutFederatedAuth = Omit<Platform, 'federatedAuthProviders'>
@@ -216,6 +218,8 @@ export const PlatformWithoutSensitiveData = z.object({
     emailAuthEnabled: z.boolean(),
     pinnedPieces: z.array(z.string()),
     pieceSelectorConfig: Nullable(PieceSelectorConfig),
+    filteredActionNames: z.record(z.string(), z.array(z.string())),
+    filteredTriggerNames: z.record(z.string(), z.array(z.string())),
 })
 export type PlatformWithoutSensitiveData = z.infer<typeof PlatformWithoutSensitiveData>
 
