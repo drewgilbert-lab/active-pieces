@@ -222,7 +222,7 @@ export const appConnectionService = (log: FastifyBaseLogger) => ({
         // Reject up-front (before mutating any flow) when the source connection
         // can't be deleted because published versions we won't touch still use it.
         const publishedFlowsUsingConnection = deleteSourceConnection && !applyToPublishedVersions
-            ? await appConnectionHandler(log).countPublishedFlowsReferencingConnection(flows.data, sourceAppConnection.externalId)
+            ? await appConnectionHandler(log).countPublishedFlowsReferencingConnection({ projectId, externalId: sourceAppConnection.externalId })
             : 0
         if (publishedFlowsUsingConnection > 0) {
             throw new ActivepiecesError({
@@ -231,6 +231,25 @@ export const appConnectionService = (log: FastifyBaseLogger) => ({
                     message: 'Cannot delete the old connection because it is still used by published flows that were not updated',
                 },
             })
+        }
+
+        // Replace only repoints flows in this project. A platform connection shared
+        // with other projects whose flows still reference it must not be deleted, or
+        // those flows would be orphaned.
+        if (deleteSourceConnection && sourceAppConnection.scope === AppConnectionScope.PLATFORM) {
+            const usedByOtherProjects = await appConnectionHandler(log).hasOtherProjectFlowsReferencingConnection({
+                projectId,
+                externalId: sourceAppConnection.externalId,
+                connectionProjectIds: sourceAppConnection.projectIds,
+            })
+            if (usedByOtherProjects) {
+                throw new ActivepiecesError({
+                    code: ErrorCode.VALIDATION,
+                    params: {
+                        message: 'Cannot delete the old connection because other projects still have flows using it',
+                    },
+                })
+            }
         }
 
         await appConnectionHandler(log).updateFlowsWithAppConnection(flows.data, {

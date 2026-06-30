@@ -265,7 +265,16 @@ export const appConnectionsMutations = {
         setDialogOpen(false);
         refetch();
       },
-      onError: () => {
+      onError: (error) => {
+        if (api.isError(error)) {
+          const apError = error.response?.data as ApErrorParams;
+          if (apError?.code === ErrorCode.VALIDATION) {
+            toast.error(t('Error'), {
+              description: t(apError.params.message),
+            });
+            return;
+          }
+        }
         toast.error(t('Error'), {
           description: t('Failed to replace connections'),
         });
