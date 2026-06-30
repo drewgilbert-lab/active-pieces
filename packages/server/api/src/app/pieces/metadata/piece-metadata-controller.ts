@@ -1,6 +1,6 @@
 import { ActivepiecesError, ErrorCode, isNil, LocalesEnum } from '@activepieces/core-utils'
 import { PieceMetadataModel, PieceMetadataModelSummary } from '@activepieces/pieces-framework'
-import { ALL_PRINCIPAL_TYPES, EngineResponse, GetPieceRequestParams, GetPieceRequestQuery, GetPieceRequestWithScopeParams, ListPiecesRequestQuery, PieceCategory, PieceOptionRequest, Principal, PrincipalType, RegistryPiecesRequestQuery, SampleDataFileType, WorkerJobType } from '@activepieces/shared'
+import { ALL_PRINCIPAL_TYPES, EngineResponse, GetPieceRequestParams, GetPieceRequestQuery, GetPieceRequestWithScopeParams, isAudienceVisible, ListPiecesRequestQuery, PieceAudienceFilter, PieceCategory, PieceOptionRequest, Principal, PrincipalType, RegistryPiecesRequestQuery, SampleDataFileType, WorkerJobType } from '@activepieces/shared'
 import { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { StatusCodes } from 'http-status-codes'
 import { z } from 'zod'
@@ -53,13 +53,12 @@ const basePiecesController: FastifyPluginAsyncZod = async (app) => {
             orderBy: query.orderBy,
             suggestionType: query.suggestionType,
             locale: query.locale as LocalesEnum | undefined,
+            audience: query.audience ?? PieceAudienceFilter.HUMAN,
         })
-        return pieceMetadataSummary.map((piece) => {
-            return {
-                ...piece,
-                i18n: undefined,
-            }
-        })
+        return pieceMetadataSummary.map((piece) => ({
+            ...piece,
+            i18n: undefined,
+        }))
     })
 
     app.get(
@@ -72,12 +71,13 @@ const basePiecesController: FastifyPluginAsyncZod = async (app) => {
             const decodeScope = decodeURIComponent(scope)
             const decodedName = decodeURIComponent(name)
             const platformId = getPlatformId(req.principal)
-            return pieceMetadataService(req.log).getOrThrow({
+            const piece = await pieceMetadataService(req.log).getOrThrow({
                 platformId,
                 name: `${decodeScope}/${decodedName}`,
                 version,
                 locale: req.query.locale as LocalesEnum | undefined,
             })
+            return filterModelActionsByAudience(piece, req.query.audience ?? PieceAudienceFilter.HUMAN)
         },
     )
 
@@ -89,12 +89,13 @@ const basePiecesController: FastifyPluginAsyncZod = async (app) => {
             const { version } = req.query
             const decodedName = decodeURIComponent(name)
             const platformId = getPlatformId(req.principal)
-            return pieceMetadataService(req.log).getOrThrow({
+            const piece = await pieceMetadataService(req.log).getOrThrow({
                 platformId,
                 name: decodedName,
                 version,
                 locale: req.query.locale as LocalesEnum | undefined,
             })
+            return filterModelActionsByAudience(piece, req.query.audience ?? PieceAudienceFilter.HUMAN)
         },
     )
 
@@ -148,6 +149,18 @@ const basePiecesController: FastifyPluginAsyncZod = async (app) => {
 
 function getPlatformId(principal: Principal): string | undefined {
     return principal.type === PrincipalType.WORKER || principal.type === PrincipalType.UNKNOWN || principal.type === PrincipalType.ONBOARDING ? undefined : principal.platform?.id
+}
+
+function filterModelActionsByAudience(piece: PieceMetadataModel, audience: PieceAudienceFilter): PieceMetadataModel {
+    if (audience === PieceAudienceFilter.ALL) {
+        return piece
+    }
+    return {
+        ...piece,
+        actions: Object.fromEntries(
+            Object.entries(piece.actions).filter(([, action]) => isAudienceVisible(action.audience, audience)),
+        ),
+    }
 }
 
 const RegistryPiecesRequest = {

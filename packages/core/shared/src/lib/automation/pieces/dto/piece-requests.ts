@@ -28,6 +28,22 @@ export enum PieceOrderBy {
     DESC = 'DESC',
 }
 
+export enum PieceAudienceFilter {
+    HUMAN = 'human',
+    AI = 'ai',
+    ALL = 'all',
+}
+
+export function isAudienceVisible(actionAudience: string | undefined, filter: PieceAudienceFilter): boolean {
+    if (filter === PieceAudienceFilter.ALL) {
+        return true
+    }
+    if (filter === PieceAudienceFilter.AI) {
+        return actionAudience !== 'human'
+    }
+    return actionAudience !== 'ai'
+}
+
 export const GetPieceRequestWithScopeParams = z.object({
     name: z.string(),
     scope: z.string(),
@@ -47,6 +63,7 @@ export const ListPiecesRequestQuery = z.object({
     release: ExactVersionType.optional(),
     includeTags: OptionalBooleanFromQuery,
     includeHidden: OptionalBooleanFromQuery,
+    audience: z.nativeEnum(PieceAudienceFilter).optional(),
     edition: z.nativeEnum(ApEdition).optional(),
     searchQuery: z.string().optional(),
     sortBy: z.nativeEnum(PieceSortBy).optional(),
@@ -70,6 +87,7 @@ export const GetPieceRequestQuery = z.object({
     version: VersionType.optional(),
     projectId: z.string().optional(),
     locale: z.string().optional(),
+    audience: z.nativeEnum(PieceAudienceFilter).optional(),
 })
 
 export type GetPieceRequestQuery = z.infer<typeof GetPieceRequestQuery>
